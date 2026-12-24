@@ -114,8 +114,11 @@ dialog.alarme{border-top:14px solid var(--erro)}dialog.alarme h2{font-size:29px;
 @media(orientation:landscape) and (max-height:500px) and (max-width:899px){.faixa{min-height:32px}.topo{position:static}.contrato .passos button{min-height:44px;padding:4px 0}}
 .g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}.g3 img{width:100%;height:60px;object-fit:contain;background:#fff;border:1px solid var(--linha)}
 
+.convite{position:relative;z-index:9;background:#FFEBB8;color:#3D2A00;padding:12px 16px;display:flex;align-items:center;justify-content:center;gap:10px 18px;flex-wrap:wrap}.convite .cbt{display:flex;gap:8px}
+
 .versao{color:var(--suave)}.cong{word-break:break-all}</style></head><body>
 
+<div id="convite" class="convite" hidden><span><b>Instalar o app neste aparelho?</b> Ele ganha um ícone próprio e abre sem precisar do link.</span><span class="cbt"><button type="button" class="btn pri peq" id="convSim">Instalar</button><button type="button" class="btn peq" id="convNao">Agora não</button></span></div>
 <section class="entrada" id="vLogin" hidden><div class="entrada-in"><div class="azulejos" aria-hidden="true"></div><h1>Edícula da Tetê</h1><p>Contratos e agenda da família.</p>
   <button type="button" class="btn pri largo" id="btnLogin">Entrar com o Google</button><p class="leve" id="loginMsg" role="status" style="margin-top:12px"></p></div></section>
 <section class="entrada" id="vNegado" hidden><div class="entrada-in"><h1>Sem acesso</h1><p class="cong">A conta <b id="negEmail"></b> não está autorizada. Nenhum dado foi carregado.</p><button type="button" class="btn pri largo" id="btnOutra">Entrar com outra conta</button></div></section>
@@ -254,7 +257,7 @@ dialog.alarme{border-top:14px solid var(--erro)}dialog.alarme h2{font-size:29px;
 
 <script src="jspdf.js"></script><script src="config.js"></script><script src="firebase.js"></script>
 <script>
-const VERSAO='1.0.0';
+const VERSAO='1.0.1';
 const PRE='edicula-tete:';                      // nome próprio: não mistura com outros apps do mesmo endereço
 const guarda={ler(k){try{return JSON.parse(localStorage.getItem(PRE+k))}catch(e){return null}},por(k,x){try{localStorage.setItem(PRE+k,JSON.stringify(x))}catch(e){}},tirar(k){try{localStorage.removeItem(PRE+k)}catch(e){}}};
 /* dados fixos e assinaturas vêm do Firestore, só depois do login */
@@ -752,7 +755,11 @@ async function cartao(id,iso){ const l=porId(id); if(!l) return; const t=+l.valo
   }catch(e){ await falhou(e); } if(tela==='agenda') desenharAgenda(); }
 
 /* ===== AJUSTES ===== */
-let convite=null; addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); convite=e; });
+let convite=null; const instalado=()=>matchMedia('(display-mode: standalone)').matches;
+addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); convite=e; $('convite').hidden=instalado()||!!guarda.ler('semConvite'); });
+addEventListener('appinstalled',()=>{ convite=null; $('convite').hidden=true; toast('App instalado. Procure o ícone Edícula na tela inicial.'); });
+async function instalar(){ $('convite').hidden=true; const c=convite; convite=null; if(c) await c.prompt(); }
+$('convSim').onclick=instalar; $('convNao').onclick=()=>{ guarda.por('semConvite',1); $('convite').hidden=true; };
 function desenharAjustes(){ $('vAjustes').innerHTML=`<h2 class="h2" style="margin-top:0">Configuração inicial</h2>
   <div class="caixa"><b>1. Dados do contrato</b><p class="leve">Assinaturas, CPFs, RG, Pix e endereços, lidos do HTML antigo.<br>${S.config?'<b class="good">Importado</b>':'<b class="bad">Ainda não importado</b>'}</p><button type="button" class="btn largo" id="aCfg">${S.config?'Importar de novo':'Escolher o HTML antigo'}</button></div>
   <div class="caixa"><b>2. Agenda antiga</b><p class="leve">Arquivo Calendario-Edicula-Tete.json (também aceita um backup deste app).<br>${S.importou?'<b class="good">Importada em '+dataBR(String(S.importou.em).slice(0,10))+'</b>':'Ainda não importada'}</p><button type="button" class="btn largo" id="aImp">Escolher o arquivo da agenda</button></div>
@@ -764,7 +771,7 @@ function desenharAjustes(){ $('vAjustes').innerHTML=`<h2 class="h2" style="margi
   const arq=(b,i,fn)=>{ $(b).onclick=()=>$(i).click(); $(i).onchange=async()=>{ const f=$(i).files[0]; $(i).value=''; if(f) try{ await fn(await f.text()); }catch(e){ await falhou(e); } }; };
   arq('aCfg','fCfg',importarConfig); arq('aImp','fImp',importarAgenda);
   $('aBkp').onclick=exportar;
-  $('aInst').onclick=async()=>{ if(convite){ convite.prompt(); convite=null; } else if(matchMedia('(display-mode: standalone)').matches) toast('O app já está instalado neste aparelho.'); else avisar('Instalar na tela inicial','No Chrome, toque nos três pontinhos e em “Adicionar à tela inicial” ou “Instalar app”.'); };
+  $('aInst').onclick=async()=>{ if(convite) await instalar(); else if(matchMedia('(display-mode: standalone)').matches) toast('O app já está instalado neste aparelho.'); else avisar('Instalar na tela inicial','No Chrome, toque nos três pontinhos e em “Adicionar à tela inicial” ou “Instalar app”.'); };
   $('aSair').onclick=async()=>{ if(guarda.ler('rascunho')&&'sim'!==await perguntar({titulo:'Sair e apagar o rascunho?',html:'<p>Há um contrato em andamento neste aparelho. Ao sair, ele é apagado para proteger os dados do cliente.</p>',acoes:[['nao','Voltar','pri'],['sim','Sair e apagar','ruim']]})) return; if(listaPend&&!await enviarListas()) return; guarda.tirar('rascunho'); await Nuvem.sair(); location.reload(); }; }
 
 /* lê os dados fixos do HTML antigo, no próprio aparelho */
